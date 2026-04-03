@@ -3,13 +3,13 @@ import {
   Users, Activity, FileText, Plus, ArrowLeft, Search, 
   Calendar, Heart, Thermometer, User, Phone, Home, 
   Stethoscope, ClipboardList, Eye, Save, X, RotateCcw, Check, Filter, AlertCircle,
-  Download 
+  Download, Edit, Trash2
 } from 'lucide-react';
 
 // Import Firebase untuk Database Online
 import { initializeApp } from 'firebase/app';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
-import { getFirestore, collection, doc, setDoc, onSnapshot } from 'firebase/firestore';
+import { getFirestore, collection, doc, setDoc, onSnapshot, deleteDoc } from 'firebase/firestore';
 
 // Setup Konfigurasi Firebase Anda
 const firebaseConfig = {
@@ -390,11 +390,21 @@ export default function App() {
 
   const PatientList = () => {
     const [searchQuery, setSearchQuery] = useState('');
+    const [deleteConfirm, setDeleteConfirm] = useState({ show: false, id: null, name: '' });
 
     const filteredPatients = patients.filter(p => 
       p.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
       p.id.toLowerCase().includes(searchQuery.toLowerCase())
     );
+
+    const confirmDelete = async () => {
+      try {
+        await deleteDoc(doc(db, 'patients', deleteConfirm.id));
+        setDeleteConfirm({ show: false, id: null, name: '' });
+      } catch (error) {
+        console.error("Gagal menghapus pasien:", error);
+      }
+    };
 
     return (
       <div className="p-6 max-w-6xl mx-auto">
@@ -442,12 +452,29 @@ export default function App() {
                 <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded-md font-medium text-blue-700">
                   {(patient.records || []).length} Kunjungan
                 </span>
-                <button 
-                  onClick={() => navigateTo('detail', patient.id)}
-                  className="text-blue-600 hover:text-blue-800 p-2 bg-blue-50 rounded-lg transition-colors"
-                >
-                  <Eye className="h-4 w-4" />
-                </button>
+                <div className="flex space-x-2">
+                  <button 
+                    onClick={() => navigateTo('editPatient', patient.id)}
+                    className="text-orange-500 hover:text-orange-700 p-2 bg-orange-50 rounded-lg transition-colors"
+                    title="Edit Pasien"
+                  >
+                    <Edit className="h-4 w-4" />
+                  </button>
+                  <button 
+                    onClick={() => setDeleteConfirm({ show: true, id: patient.id, name: patient.name })}
+                    className="text-red-500 hover:text-red-700 p-2 bg-red-50 rounded-lg transition-colors"
+                    title="Hapus Pasien"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                  <button 
+                    onClick={() => navigateTo('detail', patient.id)}
+                    className="text-blue-600 hover:text-blue-800 p-2 bg-blue-50 rounded-lg transition-colors"
+                    title="Lihat Detail"
+                  >
+                    <Eye className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             </div>
           ))}
@@ -457,6 +484,32 @@ export default function App() {
             </div>
           )}
         </div>
+
+        {deleteConfirm.show && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 px-4">
+            <div className="bg-white rounded-xl shadow-xl p-6 w-full max-w-md">
+              <h3 className="text-xl font-bold text-gray-800 mb-4">Konfirmasi Hapus</h3>
+              <p className="text-gray-600 mb-6">
+                Apakah Anda yakin ingin menghapus data pasien <span className="font-bold">{deleteConfirm.name}</span>? 
+                Semua rekam medis yang terkait juga akan terhapus secara permanen.
+              </p>
+              <div className="flex justify-end space-x-3">
+                <button 
+                  onClick={() => setDeleteConfirm({ show: false, id: null, name: '' })}
+                  className="px-4 py-2 text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+                >
+                  Batal
+                </button>
+                <button 
+                  onClick={confirmDelete}
+                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors shadow-sm"
+                >
+                  Hapus
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   };
@@ -721,6 +774,78 @@ export default function App() {
     );
   };
 
+  const EditPatientForm = () => {
+    const [editPatient, setEditPatient] = useState({ 
+      name: '', doctorName: '', age: '', gender: 'Laki-laki', contact: '', address: '' 
+    });
+
+    useEffect(() => {
+      if (selectedPatient) {
+        setEditPatient({ ...selectedPatient });
+      }
+    }, [selectedPatient]);
+
+    if (!selectedPatient) return null;
+
+    const handleUpdatePatient = async (e) => {
+      e.preventDefault();
+      if (!user) return; 
+      
+      try {
+        const patientRef = doc(db, 'patients', selectedPatient.id);
+        await setDoc(patientRef, editPatient);
+        setCurrentView('patients');
+      } catch (error) {
+        console.error("Gagal memperbarui pasien:", error);
+      }
+    };
+
+    return (
+      <div className="p-6 max-w-3xl mx-auto">
+        <h2 className="text-2xl font-bold text-gray-800 mb-6">Edit Data Pasien</h2>
+        <form onSubmit={handleUpdatePatient} className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 md:p-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium text-gray-700 mb-2">Nama Lengkap</label>
+              <input required type="text" className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none" value={editPatient.name} onChange={(e) => setEditPatient({...editPatient, name: e.target.value})} />
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium text-gray-700 mb-2">Nama Dokter Penanggung Jawab</label>
+              <input required type="text" className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none" value={editPatient.doctorName} onChange={(e) => setEditPatient({...editPatient, doctorName: e.target.value})} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Umur (Tahun)</label>
+              <input required type="number" className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none" value={editPatient.age} onChange={(e) => setEditPatient({...editPatient, age: e.target.value})} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Jenis Kelamin</label>
+              <select className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none" value={editPatient.gender} onChange={(e) => setEditPatient({...editPatient, gender: e.target.value})}>
+                <option value="Laki-laki">Laki-laki</option>
+                <option value="Perempuan">Perempuan</option>
+              </select>
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium text-gray-700 mb-2">Nomor Telepon / HP</label>
+              <input required type="tel" className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none" value={editPatient.contact} onChange={(e) => setEditPatient({...editPatient, contact: e.target.value})} />
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium text-gray-700 mb-2">Alamat Lengkap</label>
+              <textarea required rows="3" className="w-full px-4 py-2 border border-gray-300 rounded-lg outline-none resize-none" value={editPatient.address} onChange={(e) => setEditPatient({...editPatient, address: e.target.value})}></textarea>
+            </div>
+          </div>
+          <div className="mt-8 flex justify-end space-x-4">
+            <button type="button" onClick={() => navigateTo('patients')} className="p-3 bg-gray-100 text-gray-600 hover:bg-gray-200 rounded-lg">
+              <X className="h-5 w-5" />
+            </button>
+            <button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white p-3 rounded-lg shadow-sm">
+              <Save className="h-5 w-5" />
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  };
+
   // --- RENDER ---
   if (loading) {
     return (
@@ -741,6 +866,7 @@ export default function App() {
         {currentView === 'patients' && <PatientList />}
         {currentView === 'detail' && <PatientDetail />}
         {currentView === 'addPatient' && <AddPatientForm />}
+        {currentView === 'editPatient' && <EditPatientForm />}
         {currentView === 'addRecord' && <AddRecordForm />}
       </main>
     </div>
